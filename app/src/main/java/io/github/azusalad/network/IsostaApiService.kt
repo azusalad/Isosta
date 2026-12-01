@@ -1,6 +1,5 @@
 package io.github.azusalad.network
 
-import io.github.azusalad.isosta.IsostaApplication
 import io.github.azusalad.isosta.model.IsostaComment
 import io.github.azusalad.isosta.model.IsostaUser
 import io.github.azusalad.isosta.model.IsostaPost
@@ -10,7 +9,10 @@ import org.jsoup.Jsoup
 
 
 // Needs to be open to override in the FakeIsostaApiService test.
-open class IsostaApiService {
+open class IsostaApiService(
+    // Drives a headless WebView so the Cloudflare challenge can be solved.
+    private val fetcher: CloudflareWebViewFetcher
+) {
     private val hostName = "https://imginn.com"
     private val secondsInHour: Long = 3600
     private val secondsInDay: Long = 86400
@@ -19,8 +21,8 @@ open class IsostaApiService {
     open suspend fun getUserInfo(url: String): IsostaUser {
         // Initialize the list to add the thumbnails to
         val thumbnailList = arrayListOf<Thumbnail>()
-        // Fetch the website with user agent so we don't get forbidden page
-        val doc = Jsoup.connect(url).userAgent(IsostaApplication.USER_AGENT).get()
+        // Fetch the website through a WebView so Cloudflare lets us through
+        val doc = Jsoup.parse(fetcher.fetch(url), url)
         println("INFO->IsostaApiService.kt: The doc is " + doc)
 
         // Get user information
@@ -95,8 +97,8 @@ open class IsostaApiService {
         // Initialize the media list to add pictures to
         val mediaList = arrayListOf<PostMedia>()
         val commentList = arrayListOf<IsostaComment>()
-        // Fetch the website with user agent so we don't get forbidden page
-        val doc = Jsoup.connect(url).userAgent(IsostaApplication.USER_AGENT).get()
+        // Fetch the website through a WebView so Cloudflare lets us through
+        val doc = Jsoup.parse(fetcher.fetch(url), url)
         println("INFO: The doc of the post: " + doc)
 
         // Get the poster's information
@@ -210,7 +212,7 @@ open class IsostaApiService {
         val userList = arrayListOf<IsostaUser>()
 
         println("LOG->IsostaApiService.kt: Performing network request with url: " + url)
-        val doc = Jsoup.connect(url).userAgent(IsostaApplication.USER_AGENT).get()
+        val doc = Jsoup.parse(fetcher.fetch(url), url)
         println("INFO->IsostaApiService.kt: The doc of the post: " + doc)
 
         val allUserInfo = doc.getElementsByClass("tab-item user-item")

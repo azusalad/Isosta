@@ -1,6 +1,7 @@
 package io.github.azusalad.isosta.data
 
 import io.github.azusalad.network.IsostaApiService
+import io.github.azusalad.network.CloudflareWebViewFetcher
 import android.content.Context
 
 // The app container contains dependencies that the app requires.
@@ -14,7 +15,7 @@ interface AppContainer {
 
 class DefaultAppContainer(private val context: Context) : AppContainer {
     private val isostaService : IsostaApiService by lazy {
-        IsostaApiService()
+        IsostaApiService(CloudflareWebViewFetcher(context.applicationContext))
     }
 
     override val isostaPostRepository: IsostaPostRepository by lazy {

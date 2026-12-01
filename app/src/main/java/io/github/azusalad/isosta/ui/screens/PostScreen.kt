@@ -181,6 +181,9 @@ fun AuthorInformation(
                     .data(poster.profilePicture)
                     .crossfade(true)
                     .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+                    .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .setHeader("Accept-Language", "en-US,en;q=0.5")
+                    .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                     .build(),
                 error = painterResource(R.drawable.broken_image),
                 placeholder = painterResource(R.drawable.hourglass_top),
@@ -254,6 +257,9 @@ fun MediaPager(
                 .data(mediaList[page].mediaSrc)
                 .crossfade(true)
                 .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+                .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .setHeader("Accept-Language", "en-US,en;q=0.5")
+                .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                 .build()
             AsyncImage(
                 model = request,
@@ -311,6 +317,9 @@ fun CommentCard(
                     .data(isostaComment.user.profilePicture)
                     .crossfade(true)
                     .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+                    .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .setHeader("Accept-Language", "en-US,en;q=0.5")
+                    .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                     .build(),
                 error = painterResource(R.drawable.broken_image),
                 placeholder = painterResource(R.drawable.hourglass_top),
