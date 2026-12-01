@@ -25,6 +25,7 @@ import io.github.azusalad.isosta.data.ThumbnailRoomRepository
 import io.github.azusalad.isosta.data.UserRoomRepository
 import io.github.azusalad.isosta.model.IsostaPost
 import io.github.azusalad.isosta.model.IsostaUser
+import io.github.azusalad.isosta.model.SearchResult
 import io.github.azusalad.isosta.model.Thumbnail
 import io.github.azusalad.isosta.ui.shareBitmap
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,11 @@ sealed interface IsostaUserUiState {
 sealed interface IsostaSearchUiState {
     data class Success(
         val userList: List<IsostaUser>
+    ) : IsostaSearchUiState
+    // When a search matches exactly one user, imginn redirects straight to that
+    // profile.  This state tells the UI to open the profile screen directly.
+    data class RedirectToProfile(
+        val user: IsostaUser
     ) : IsostaSearchUiState
     data class Error(val errorString: String) : IsostaSearchUiState
     object Empty : IsostaSearchUiState
@@ -195,14 +201,26 @@ class IsostaViewModel(
                 println("LOG->IsostaViewModel.kt: Attempting to search with query: " + query)
                 withContext(Dispatchers.IO) {
                     val result = isostaUserRepository.getSearchInfo(query)
-                    isostaSearchUiState =
-                        IsostaSearchUiState.Success(result)
+                    isostaSearchUiState = when (result) {
+                        is SearchResult.DirectProfile ->
+                            IsostaSearchUiState.RedirectToProfile(result.user)
+                        is SearchResult.Results ->
+                            IsostaSearchUiState.Success(result.userList)
+                    }
                 }
             } catch (e: Exception) {  // Previously IOException
                 isostaSearchUiState = IsostaSearchUiState.Error(e.toString())
                 println("LOG->IsostaViewModel.kt: There was an error searching with the query: " + query)
                 println("LOG->IsostaViewModel.kt: the error for making the query is " + e)
             }
+        }
+    }
+
+    // Called after the search screen has navigated to a directly-matched profile
+    // so the redirect is not triggered again when returning to the search screen.
+    fun markRedirectHandled() {
+        if (isostaSearchUiState is IsostaSearchUiState.RedirectToProfile) {
+            isostaSearchUiState = IsostaSearchUiState.Empty
         }
     }
 

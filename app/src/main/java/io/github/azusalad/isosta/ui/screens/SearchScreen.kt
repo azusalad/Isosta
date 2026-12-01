@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +39,7 @@ fun SearchScreen(
     isostaSearchUiState: IsostaSearchUiState,
     onKeyboardDone: (String) -> Unit,
     onUserButtonClicked: (IsostaUser) -> Unit,
+    onRedirectHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Switch statement shows different things depending on the IsostaSearchUiState
@@ -58,6 +60,21 @@ fun SearchScreen(
             onKeyboardDone = onKeyboardDone,
             onUserButtonClicked = onUserButtonClicked,
         )
+        // The search matched exactly one user and imginn redirected straight to
+        // the profile.  Open the profile screen directly instead of showing a
+        // single search result.  Show a loading column in the meantime.
+        is IsostaSearchUiState.RedirectToProfile -> {
+            LaunchedEffect(isostaSearchUiState.user.profileLink) {
+                onUserButtonClicked(isostaSearchUiState.user)
+                onRedirectHandled()
+            }
+            SearchColumn(
+                userList = arrayListOf<IsostaUser>(),
+                onKeyboardDone = onKeyboardDone,
+                onUserButtonClicked = onUserButtonClicked,
+                text = "Opening profile..."
+            )
+        }
         is IsostaSearchUiState.Error ->SearchColumn(
             userList = arrayListOf<IsostaUser>(),
             onKeyboardDone = onKeyboardDone,

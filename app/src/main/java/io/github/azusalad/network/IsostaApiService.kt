@@ -5,11 +5,15 @@ import io.github.azusalad.isosta.model.IsostaUser
 import io.github.azusalad.isosta.model.IsostaPost
 import io.github.azusalad.isosta.model.PostMedia
 import io.github.azusalad.isosta.model.Thumbnail
+import io.github.azusalad.isosta.model.SearchResult
 import org.jsoup.Jsoup
 
 
 // Needs to be open to override in the FakeIsostaApiService test.
-open class IsostaApiService {
+open class IsostaApiService(
+    // Drives a headless WebView so the Cloudflare challenge can be solved.
+    private val fetcher: CloudflareWebViewFetcher
+) {
     private val hostName = "https://imginn.com"
     private val secondsInHour: Long = 3600
     private val secondsInDay: Long = 86400
@@ -18,25 +22,42 @@ open class IsostaApiService {
     open suspend fun getUserInfo(url: String): IsostaUser {
         // Initialize the list to add the thumbnails to
         val thumbnailList = arrayListOf<Thumbnail>()
-        // Fetch the website with user agent so we don't get forbidden page
-        val doc = Jsoup.connect(url).userAgent("Mozilla/5.0").get()
+        // Fetch the website through a WebView so Cloudflare lets us through
+        val doc = Jsoup.parse(fetcher.fetch(url), url)
         println("INFO->IsostaApiService.kt: The doc is " + doc)
 
         // Get user information
-        // The index at which these stats show on the website
-        val postCountIndex = 0
-        val followerCountIndex = 1
-        val followingCountIndex = 2
-
         val userInfo = doc.getElementsByClass("userinfo")[0]
         val profilePicture = userInfo.getElementsByTag("img")[0].attr("src")
         val profileName = userInfo.getElementsByTag("h1")[0].text()
         val profileHandle = userInfo.getElementsByTag("h2")[0].text()
-        val profileDescription = userInfo.getElementsByClass("bio")[0].text()
-        val statsInfo = userInfo.getElementsByClass("num")
-        val postCount = statsInfo[postCountIndex].text()
-        val followerCount = statsInfo[followerCountIndex].text()
-        val followingCount = statsInfo[followingCountIndex].text()
+        val profileDescription = if (userInfo.getElementsByClass("bio").size > 0) {
+            userInfo.getElementsByClass("bio")[0].text()
+        } else {
+            ""
+        }
+
+        // The stats are shown as "counter-item" blocks, each containing a
+        // "num" div and a <span> label (posts / followers / following).  The
+        // website does not always show all three (e.g. post count can be
+        // missing), and the order can change, so match on the label instead of
+        // a fixed index.
+        var postCount = ""
+        var followerCount = ""
+        var followingCount = ""
+        for (counterItem in userInfo.getElementsByClass("counter-item")) {
+            val num = counterItem.getElementsByClass("num")
+            if (num.size == 0) {
+                continue
+            }
+            val value = num[0].text()
+            val label = counterItem.getElementsByTag("span").text().lowercase()
+            when {
+                label.contains("post") -> postCount = value
+                label.contains("follower") -> followerCount = value
+                label.contains("following") -> followingCount = value
+            }
+        }
 
         // Load all items
         val allInfo = doc.getElementsByClass("item")
@@ -44,8 +65,11 @@ open class IsostaApiService {
         for (i in allInfo) {
             // Get all src url of images
             var imageSrc = i.getElementsByTag("img").attr("src")
-            if (imageSrc[0] != 'h') {
+            if (imageSrc.isEmpty() || imageSrc[0] != 'h') {
                 imageSrc = i.getElementsByTag("img").attr("data-src")
+            }
+            if (imageSrc.isEmpty()) {
+                continue
             }
             println("LOG->IsostaApiService.kt: the imageSrc is " + imageSrc)
             // Get the information text for the thumbnail.  Cut out the alt part that describes the picture.
@@ -58,7 +82,9 @@ open class IsostaApiService {
                 postLink += '/'
             }
             println("LOG->IsostaApiService.kt: the postLink is " + postLink)
-            val fuzzyTime = i.getElementsByClass("time")[0].text()
+            // The time element is not always present in the markup.
+            val timeInfo = i.getElementsByClass("time")
+            val fuzzyTime = if (timeInfo.size > 0) timeInfo[0].text() else ""
             // The src might be not be https source but instead //assets... so only take the https srcs
             if (imageSrc[0] == 'h') {
                 println("LOG->IsostaApiService.kt: the new imageSrc is: $imageSrc")
@@ -94,8 +120,8 @@ open class IsostaApiService {
         // Initialize the media list to add pictures to
         val mediaList = arrayListOf<PostMedia>()
         val commentList = arrayListOf<IsostaComment>()
-        // Fetch the website with user agent so we don't get forbidden page
-        val doc = Jsoup.connect(url).userAgent("Mozilla/5.0").get()
+        // Fetch the website through a WebView so Cloudflare lets us through
+        val doc = Jsoup.parse(fetcher.fetch(url), url)
         println("INFO: The doc of the post: " + doc)
 
         // Get the poster's information
@@ -204,15 +230,39 @@ open class IsostaApiService {
     }
 
     // Search for a user
-    open suspend fun getSearchInfo(query: String): List<IsostaUser> {
+    open suspend fun getSearchInfo(query: String): SearchResult {
         val url = hostName + "/search?q=" + query.replace(" ","+")
         val userList = arrayListOf<IsostaUser>()
 
         println("LOG->IsostaApiService.kt: Performing network request with url: " + url)
-        val doc = Jsoup.connect(url).userAgent("Mozilla/5.0").get()
+        val doc = Jsoup.parse(fetcher.fetch(url), url)
         println("INFO->IsostaApiService.kt: The doc of the post: " + doc)
 
         val allUserInfo = doc.getElementsByClass("tab-item user-item")
+
+        // When a query has exactly one match, imginn redirects straight to that
+        // user's profile page instead of showing a search results page.  In that
+        // case there are no "user-item" results but a "userinfo" block is present.
+        // Detect this and return the single matching user so the app can open the
+        // profile directly.
+        if (allUserInfo.size == 0 && doc.getElementsByClass("userinfo").size > 0) {
+            val userInfo = doc.getElementsByClass("userinfo")[0]
+            val profilePicture = userInfo.getElementsByTag("img")[0].attr("src")
+            val profileName = userInfo.getElementsByTag("h1")[0].text()
+            val profileHandle = userInfo.getElementsByTag("h2")[0].text()
+            // doc.location() is the URL the WebView ended up on after the redirect.
+            val profileLink = doc.location()
+            println("LOG->IsostaApiService.kt: search redirected to profile: " + profileLink)
+            return SearchResult.DirectProfile(
+                IsostaUser(
+                    profilePicture = profilePicture,
+                    profileName = profileName,
+                    profileHandle = profileHandle,
+                    profileLink = profileLink
+                )
+            )
+        }
+
         for (user in allUserInfo) {
             var profilePicture = user.getElementsByTag("img").attr("src")
             // The first two images will have the link under the src attribute, however the
@@ -242,7 +292,7 @@ open class IsostaApiService {
                 )
             )
         }
-        return userList
+        return SearchResult.Results(userList)
     }
 
     private fun convertStringToDate(fuzzy: String): Long {

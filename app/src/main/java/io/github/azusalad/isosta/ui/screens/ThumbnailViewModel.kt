@@ -32,7 +32,10 @@ class ThumbnailViewModel(private val thumbnailRoomRepository: ThumbnailRoomRepos
         val loader = ImageLoader(context)
         val request = ImageRequest.Builder(context)
             .data(thumbnail.picture)
-            .setHeader("User-Agent", "Mozilla/5.0")
+            .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+            .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .setHeader("Accept-Language", "en-US,en;q=0.5")
+            .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
             .allowHardware(false)
             .build()
 
