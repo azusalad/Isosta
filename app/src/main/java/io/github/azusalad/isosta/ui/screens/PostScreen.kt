@@ -43,6 +43,7 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import io.github.azusalad.isosta.IsostaApplication
 import io.github.azusalad.isosta.R
 import io.github.azusalad.isosta.model.IsostaComment
 import io.github.azusalad.isosta.model.IsostaPost
@@ -179,7 +180,10 @@ fun AuthorInformation(
                 model = ImageRequest.Builder(context = LocalContext.current)
                     .data(poster.profilePicture)
                     .crossfade(true)
-                    .setHeader("User-Agent", "Mozilla/5.0")
+                    .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+                    .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .setHeader("Accept-Language", "en-US,en;q=0.5")
+                    .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                     .build(),
                 error = painterResource(R.drawable.broken_image),
                 placeholder = painterResource(R.drawable.hourglass_top),
@@ -252,7 +256,10 @@ fun MediaPager(
             val request = ImageRequest.Builder(context = LocalContext.current)
                 .data(mediaList[page].mediaSrc)
                 .crossfade(true)
-                .setHeader("User-Agent", "Mozilla/5.0")
+                .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+                .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .setHeader("Accept-Language", "en-US,en;q=0.5")
+                .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                 .build()
             AsyncImage(
                 model = request,
@@ -309,7 +316,10 @@ fun CommentCard(
                 model = ImageRequest.Builder(context = LocalContext.current)
                     .data(isostaComment.user.profilePicture)
                     .crossfade(true)
-                    .setHeader("User-Agent", "Mozilla/5.0")
+                    .setHeader("User-Agent", IsostaApplication.USER_AGENT)
+                    .setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .setHeader("Accept-Language", "en-US,en;q=0.5")
+                    .setHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                     .build(),
                 error = painterResource(R.drawable.broken_image),
                 placeholder = painterResource(R.drawable.hourglass_top),

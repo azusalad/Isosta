@@ -13,20 +13,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.azusalad.isosta.model.IsostaUser
@@ -38,6 +47,7 @@ fun SearchScreen(
     isostaSearchUiState: IsostaSearchUiState,
     onKeyboardDone: (String) -> Unit,
     onUserButtonClicked: (IsostaUser) -> Unit,
+    onRedirectHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Switch statement shows different things depending on the IsostaSearchUiState
@@ -57,7 +67,26 @@ fun SearchScreen(
             userList = isostaSearchUiState.userList,
             onKeyboardDone = onKeyboardDone,
             onUserButtonClicked = onUserButtonClicked,
+            // imginn shows a "Content Not Found" page when nothing matches, which
+            // results in an empty list here.  Tell the user instead of showing a
+            // blank screen.
+            showNoResults = isostaSearchUiState.userList.isEmpty(),
         )
+        // The search matched exactly one user and imginn redirected straight to
+        // the profile.  Open the profile screen directly instead of showing a
+        // single search result.  Show a loading column in the meantime.
+        is IsostaSearchUiState.RedirectToProfile -> {
+            LaunchedEffect(isostaSearchUiState.user.profileLink) {
+                onUserButtonClicked(isostaSearchUiState.user)
+                onRedirectHandled()
+            }
+            SearchColumn(
+                userList = arrayListOf<IsostaUser>(),
+                onKeyboardDone = onKeyboardDone,
+                onUserButtonClicked = onUserButtonClicked,
+                text = "Opening profile..."
+            )
+        }
         is IsostaSearchUiState.Error ->SearchColumn(
             userList = arrayListOf<IsostaUser>(),
             onKeyboardDone = onKeyboardDone,
@@ -73,6 +102,7 @@ fun SearchColumn(
     onKeyboardDone: (String) -> Unit,
     onUserButtonClicked: (IsostaUser) -> Unit,
     text: String = "",
+    showNoResults: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var query by rememberSaveable {mutableStateOf("")}
@@ -114,19 +144,61 @@ fun SearchColumn(
             }
         }
         if (text == "") {
-            LazyColumn(modifier = modifier) {
-                items(userList) { isostaUser ->
-                    UserCard(
-                        user = isostaUser,
-                        onUserButtonClicked = onUserButtonClicked
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+            if (showNoResults) {
+                NoResultsMessage(modifier = Modifier.fillMaxSize())
+            } else {
+                LazyColumn(modifier = modifier) {
+                    items(userList) { isostaUser ->
+                        UserCard(
+                            user = isostaUser,
+                            onUserButtonClicked = onUserButtonClicked
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
                 }
             }
         }
         else {
             TextMessageScreen(text = text, modifier = Modifier.fillMaxSize())
         }
+    }
+}
+
+@Composable
+fun NoResultsMessage(modifier: Modifier = Modifier) {
+    val imginnUrl = "https://imginn.com"
+    val uriHandler = LocalUriHandler.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val annotatedText = buildAnnotatedString {
+        append("No results found.\n\n")
+        append("Make sure the account you are searching for actually exists on ")
+        pushStringAnnotation(tag = "URL", annotation = imginnUrl)
+        withStyle(
+            style = SpanStyle(
+                color = linkColor,
+                textDecoration = TextDecoration.Underline
+            )
+        ) {
+            append(imginnUrl)
+        }
+        pop()
+        append(".")
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.padding(16.dp)
+    ) {
+        ClickableText(
+            text = annotatedText,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            onClick = { offset ->
+                annotatedText.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                    .firstOrNull()?.let { uriHandler.openUri(it.item) }
+            }
+        )
     }
 }
 

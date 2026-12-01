@@ -170,6 +170,9 @@ fun IsostaApp(
                         onKeyboardDone = { query: String ->
                             println("LOG->IsostaApp.kt: Query made: " + query)
                             isostaViewModel.getSearchInfo(query)
+                        },
+                        onRedirectHandled = {
+                            isostaViewModel.markRedirectHandled()
                         }
                     )
                     //SearchScreenPreview()
