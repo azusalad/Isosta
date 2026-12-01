@@ -5,6 +5,7 @@ import io.github.azusalad.isosta.model.IsostaUser
 import io.github.azusalad.isosta.model.IsostaPost
 import io.github.azusalad.isosta.model.PostMedia
 import io.github.azusalad.isosta.model.Thumbnail
+import io.github.azusalad.isosta.model.SearchResult
 import org.jsoup.Jsoup
 
 
@@ -229,7 +230,7 @@ open class IsostaApiService(
     }
 
     // Search for a user
-    open suspend fun getSearchInfo(query: String): List<IsostaUser> {
+    open suspend fun getSearchInfo(query: String): SearchResult {
         val url = hostName + "/search?q=" + query.replace(" ","+")
         val userList = arrayListOf<IsostaUser>()
 
@@ -238,6 +239,30 @@ open class IsostaApiService(
         println("INFO->IsostaApiService.kt: The doc of the post: " + doc)
 
         val allUserInfo = doc.getElementsByClass("tab-item user-item")
+
+        // When a query has exactly one match, imginn redirects straight to that
+        // user's profile page instead of showing a search results page.  In that
+        // case there are no "user-item" results but a "userinfo" block is present.
+        // Detect this and return the single matching user so the app can open the
+        // profile directly.
+        if (allUserInfo.size == 0 && doc.getElementsByClass("userinfo").size > 0) {
+            val userInfo = doc.getElementsByClass("userinfo")[0]
+            val profilePicture = userInfo.getElementsByTag("img")[0].attr("src")
+            val profileName = userInfo.getElementsByTag("h1")[0].text()
+            val profileHandle = userInfo.getElementsByTag("h2")[0].text()
+            // doc.location() is the URL the WebView ended up on after the redirect.
+            val profileLink = doc.location()
+            println("LOG->IsostaApiService.kt: search redirected to profile: " + profileLink)
+            return SearchResult.DirectProfile(
+                IsostaUser(
+                    profilePicture = profilePicture,
+                    profileName = profileName,
+                    profileHandle = profileHandle,
+                    profileLink = profileLink
+                )
+            )
+        }
+
         for (user in allUserInfo) {
             var profilePicture = user.getElementsByTag("img").attr("src")
             // The first two images will have the link under the src attribute, however the
@@ -267,7 +292,7 @@ open class IsostaApiService(
                 )
             )
         }
-        return userList
+        return SearchResult.Results(userList)
     }
 
     private fun convertStringToDate(fuzzy: String): Long {
